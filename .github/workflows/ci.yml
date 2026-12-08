@@ -1,0 +1,115 @@
+name: SlayTheWeb CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded PR runs automatically while never cancelling main branch commits
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Job 1 (Parallel Fan-Out): Clean Architecture SDP/Instability (I=0.00), Zod Content Parity, and Strict TypeScript
+  architecture-and-types:
+    name: Architecture (I=0.00) · Content · Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run dep-check
+      - run: npm run check:content
+      - run: npm run typecheck
+
+  # Job 2 (Parallel Fan-Out): Vitest E2E Suites + 4 Deterministic Gym Benchmarks + Live Python MCTS/MCP Integration
+  e2e-and-mcts-gym:
+    name: E2E Suites · 4 Gym Benchmarks · Python MCTS/MCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci --prefer-offline --no-audit
+      - name: Run All Vitest End-to-End Acceptance Suites (M1-M12)
+        run: npm test
+      - name: Run 4 Deterministic Headless Benchmark Suites
+        run: npm run gym:bench
+      - name: Verify External Python MCTS + Streamable HTTP MCP Client Live
+        run: |
+          PORT=8787 npm run gym:serve &
+          GYM_PID=$!
+          trap "kill $GYM_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.25
+          done
+          python3 examples/python_mcts_mcp_agent.py --url http://127.0.0.1:8787 --mode mcp-demo
+          python3 examples/python_mcts_mcp_agent.py --url http://127.0.0.1:8787 --mode mcts --benchmark bench_lethal_puzzle --simulations 24
+
+  # Job 3 (Parallel Fan-Out): Production Vite Build & Single-File Standalone Playable HTML Artifact
+  standalone-web-bundle:
+    name: Web Build & Standalone Playable HTML
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run build:web
+      - run: npm run build:single dist/slaytheweb-playable.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slaytheweb-standalone-playable-html
+          path: dist/slaytheweb-playable.html
+          retention-days: 14
+      - name: Upload GitHub Pages artifact
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  # Job 4 (CD): Deploy Playable Web App to GitHub Pages once all CI checks pass
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs:
+      - architecture-and-types
+      - e2e-and-mcts-gym
+      - standalone-web-bundle
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

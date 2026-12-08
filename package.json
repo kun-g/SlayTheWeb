@@ -1,0 +1,36 @@
+{
+  "name": "slaytheweb",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "packages/plugins/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dep-check": "node scripts/dep-check.mjs",
+    "check:content": "npx tsx scripts/check-content.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:web": "vite build apps/web",
+    "build:single": "node scripts/build-single-html.mjs",
+    "dev:web": "vite apps/web",
+    "gym:bench": "npx tsx packages/agent-gym/src/cli.ts bench",
+    "gym:serve": "npx tsx packages/agent-gym/src/cli.ts serve",
+    "check": "npm run dep-check && npm run check:content && npm run typecheck && npm run test && npm run build:web"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8",
+    "zod": "^3.23.8"
+  }
+}
