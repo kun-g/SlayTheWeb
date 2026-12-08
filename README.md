@@ -1,4 +1,4 @@
-# SlayTheWeb v1.0.1 · 尖塔战术牌桌 & Agent Lab 研究演练场 (M1–M12 + MCP/MCTS SDK & CI)
+# SlayTheWeb v1.1.0 · 尖塔战术牌桌 & Agent Lab 研究演练场 (M1–M12 + MCP/MCTS SDK & CI)
 
 > **在线游玩（GitHub Pages）**：https://kun-g.github.io/SlayTheWeb/
 

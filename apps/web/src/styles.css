@@ -981,3 +981,220 @@ button, input, select {
   color: var(--gold);
   font-family: var(--font-mono);
 }
+
+/* v1.1.0 Illustrated Dark-Fantasy Tabletop Visual Polish */
+.hud-hero-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.scene-hero-banner {
+  position: relative;
+  width: 100%;
+  height: 206px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  margin-bottom: 16px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.scene-hero-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 62%;
+  display: block;
+}
+
+.scene-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 12, 18, 0.18) 0%, rgba(10, 12, 18, 0.86) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px 18px;
+  color: #f8fafc;
+}
+
+.scene-banner-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+
+.scene-banner-sub {
+  font-size: 12.8px;
+  color: #e2e8f0;
+  margin-top: 3px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.hero-select-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 11px 12px !important;
+  border-radius: 11px !important;
+}
+
+.hero-select-portrait {
+  width: 66px;
+  height: 66px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Atmospheric Combat Stage Backdrop */
+.battlefield-stage-frame {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  padding: 36px 16px 16px;
+  margin-bottom: 16px;
+  background-size: cover;
+  background-position: center 35%;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.battlefield-stage-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 14, 22, 0.26) 0%, rgba(13, 17, 26, 0.78) 65%, rgba(15, 20, 29, 0.90) 100%);
+  pointer-events: none;
+}
+
+.battlefield-stage-frame .fighter-box,
+.battlefield-stage-frame .enemy-unit {
+  background: rgba(24, 31, 44, 0.82);
+  backdrop-filter: blur(4px);
+}
+[data-theme="light"] .battlefield-stage-frame .fighter-box,
+[data-theme="light"] .battlefield-stage-frame .enemy-unit {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.hero-select-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .hero-select-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+[data-theme="light"] .battlefield-stage-frame::before {
+  background: linear-gradient(180deg, rgba(247, 244, 236, 0.82) 0%, rgba(238, 232, 220, 0.92) 100%);
+}
+
+.battlefield-stage-inner {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0 !important;
+}
+
+.hero-fighter-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.hero-fighter-portrait {
+  width: 78px;
+  height: 78px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.enemy-body-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 7px;
+}
+
+@keyframes monsterFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.enemy-portrait-frame {
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42));
+  animation: monsterFloat 3.4s ease-in-out infinite;
+}
+
+/* Collectible Illustrated Card Frame */
+.card-tile.illustrated {
+  padding: 9px 10px 11px;
+  min-height: 222px;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--card-bg) 100%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.card-art-window {
+  position: relative;
+  width: 100%;
+  height: 68px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  background: #0b0e14;
+  flex-shrink: 0;
+}
+
+.card-art-window img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.card-tile.playable:hover .card-art-window img {
+  transform: scale(1.07);
+}
+
+.card-tile.unplayable .card-art-window img {
+  filter: saturate(0.68) brightness(0.85);
+}
+
+.card-art-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+}
+
+.card-rarity-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #94a3b8;
+}
+.card-rarity-dot.rare { background: #fbbf24; box-shadow: 0 0 5px #fbbf24; }
+.card-rarity-dot.uncommon { background: #38bdf8; }
+.card-rarity-dot.curse, .card-rarity-dot.special { background: #c084fc; }

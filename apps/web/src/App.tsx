@@ -26,6 +26,8 @@ import {
   type BenchmarkScorecard,
   type TrajectoryFrame,
 } from '@slaytheweb/plugin-agent-autopilot';
+import { ARTWORK, getCardIllustration, getHeroPortrait } from './artwork.js';
+import { EnemyIllustration, PotionBottleSvg, RelicMedallionSvg } from './EnemyIllustration.js';
 import { MapBoard } from './MapBoard.js';
 import { sfx } from './sfx.js';
 
@@ -116,6 +118,18 @@ function safeLoadSkin(): ThemePackId {
   } catch {
     return 'classic';
   }
+}
+
+function renderSceneBanner(imgSrc: string, title: string, subtitle: string): React.ReactElement {
+  return (
+    <div className="scene-hero-banner">
+      <img src={imgSrc} alt={title} />
+      <div className="scene-banner-overlay">
+        <h2 className="scene-banner-title">{title}</h2>
+        <div className="scene-banner-sub">{subtitle}</div>
+      </div>
+    </div>
+  );
 }
 
 export function App(): React.ReactElement {
@@ -220,7 +234,6 @@ export function App(): React.ReactElement {
     });
   }, [engine]);
 
-  // Active ViewModel: if M11 Replay Mode is active, project the currently scrubbed replay frame onto the tabletop!
   const activeReplayFrame =
     replayFrames && replayFrames.length > 0
       ? replayFrames[Math.min(replayIndex, replayFrames.length - 1)] ?? null
@@ -372,7 +385,6 @@ export function App(): React.ReactElement {
     return () => clearTimeout(timer);
   });
 
-  // M11 Multi-speed Replay Timer
   useEffect(() => {
     if (!replayPlaying || !replayFrames || replayFrames.length === 0) return;
     if (replayIndex >= replayFrames.length - 1) {
@@ -535,6 +547,13 @@ export function App(): React.ReactElement {
     return computeFrameDiff(prevSnap, activeReplayFrame);
   }, [replayFrames, activeReplayFrame, replayIndex]);
 
+  const renderCardArtWindow = (defId: string, type: DeckCardVM['type'], name: string) => (
+    <div className="card-art-window">
+      <img src={getCardIllustration(defId, type)} alt={name} loading="lazy" />
+      <div className="card-art-sheen" />
+    </div>
+  );
+
   const renderDeckGrid = (
     cards: DeckCardVM[],
     onPickCard?: (c: DeckCardVM) => void,
@@ -554,8 +573,8 @@ export function App(): React.ReactElement {
               key={c.uid}
               type="button"
               disabled={locked}
-              className={`card-tile type-${c.type} ${clickable ? 'playable' : locked ? 'unplayable' : ''}`}
-              style={{ minHeight: 150, cursor: clickable ? 'pointer' : locked ? 'not-allowed' : 'default' }}
+              className={`card-tile illustrated type-${c.type} ${clickable ? 'playable' : locked ? 'unplayable' : ''}`}
+              style={{ minHeight: 205, cursor: clickable ? 'pointer' : locked ? 'not-allowed' : 'default' }}
               onClick={() => {
                 if (locked) {
                   notify(`【${c.name}】受诅咒束缚，无法从牌组中移除`);
@@ -564,13 +583,19 @@ export function App(): React.ReactElement {
                 onPickCard?.(c);
               }}
             >
-              <div className="card-top">
-                <span className={`card-name ${c.upgraded ? 'upgraded' : ''}`}>{c.name}</span>
-                {c.cost >= 0 && <span className="card-cost">{c.cost}</span>}
+              <div>
+                <div className="card-top">
+                  <span className={`card-name ${c.upgraded ? 'upgraded' : ''}`}>{c.name}</span>
+                  {c.cost >= 0 && <span className="card-cost">{c.cost}</span>}
+                </div>
+                {renderCardArtWindow(c.defId, c.type, c.name)}
+                <div className="card-desc">{c.description}</div>
               </div>
-              <div className="card-desc">{c.description}</div>
               <div className="card-foot">
-                <span>{TYPE_LABEL[c.type] ?? c.type}</span>
+                <span>
+                  <span className={`card-rarity-dot ${c.rarity}`} />
+                  {TYPE_LABEL[c.type] ?? c.type}
+                </span>
                 <span>{locked ? '🔒 不可移除' : c.rarity}</span>
               </div>
             </button>
@@ -651,122 +676,148 @@ export function App(): React.ReactElement {
           </div>
         )}
 
-        <div className="battlefield">
-          {/* Player Fighter Box */}
-          <div className="fighter-box">
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <span style={{ fontWeight: 800, fontSize: 15.5 }}>🛡 {vm.characterName}</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 800, color: 'var(--skl)' }}>
-                  格挡 {c.playerBlock}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 5 }}>
-                <span>生命值</span>
-                <strong style={{ fontFamily: 'var(--font-mono)' }}>{vm.hp} / {vm.maxHp}</strong>
-              </div>
-              <div className="hp-bar-track">
-                <div
-                  className="hp-bar-fill player"
-                  style={{ width: `${Math.max(0, Math.min(100, (vm.hp / vm.maxHp) * 100))}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="status-wrap">
-              {c.playerStatuses.length === 0 ? (
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>无附加状态</span>
-              ) : (
-                c.playerStatuses.map((s) => (
-                  <span
-                    key={s.id}
-                    className={`status-pill ${s.isDebuff ? 'debuff' : ''}`}
-                    title={s.description}
-                  >
-                    {s.label} {s.amount}
-                  </span>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Enemy Units */}
-          <div className="enemies-grid">
-            {c.enemies.map((en) => {
-              const isTargeted = en.uid === selectedEnemyUid || c.enemies.length === 1;
-              return (
-                <div
-                  key={en.uid}
-                  className={`enemy-unit ${isTargeted ? 'targeted' : ''}`}
-                  onClick={() => setSelectedEnemyUid(en.uid)}
-                >
-                  <div>
-                    <div className="intent-box">
-                      <div className="intent-top-row">
-                        <div className="intent-title-group">
-                          <span className={`intent-cat-pill ${intentCategoryClass(en.intent)}`}>
-                            {en.intentBadge}
-                          </span>
-                          <span className="intent-move-name">{en.moveName}</span>
-                        </div>
-                        <div className="intent-right-group">
-                          {en.intentDamagePerHit !== null && (
-                            <span className="intent-dmg-number">
-                              {en.intentDamagePerHit}
-                              {en.intentHits > 1 ? `×${en.intentHits}` : ''}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            className="intent-inspect-btn"
-                            aria-label={`查看 ${en.name} 意图与完整招式详情`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setInspectedEnemyUid(en.uid);
-                            }}
-                          >
-                            ⓘ 招式
-                          </button>
-                        </div>
-                      </div>
-                      <div className="intent-summary-line">
-                        {en.intentSummary}
-                      </div>
+        {/* Illustrated Gothic Spire Arena Stage */}
+        <div
+          className="battlefield-stage-frame"
+          style={{ backgroundImage: `url(${ARTWORK.scene_combat})` }}
+        >
+          <div className="battlefield battlefield-stage-inner">
+            {/* Player Fighter Box with Painted Hero Portrait */}
+            <div className="fighter-box">
+              <div>
+                <div className="hero-fighter-top">
+                  <img
+                    src={getHeroPortrait(vm.characterId)}
+                    alt={vm.characterName}
+                    className="hero-fighter-portrait"
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>
+                      {vm.characterName}
                     </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 }}>
-                      <strong style={{ fontSize: 14.5 }}>{en.name}</strong>
-                      <span style={{ fontSize: 12.5, fontFamily: 'var(--font-mono)', fontWeight: 700, color: en.block > 0 ? 'var(--skl)' : 'var(--text-muted)' }}>
-                        {en.block > 0 ? `🛡${en.block} · ` : ''}{en.hp}/{en.maxHp}
-                      </span>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13.5, fontWeight: 800, color: 'var(--skl)', marginBottom: 6 }}>
+                      🛡 护甲格挡 {c.playerBlock}
                     </div>
-                    <div className="hp-bar-track">
-                      <div
-                        className="hp-bar-fill"
-                        style={{ width: `${Math.max(0, Math.min(100, (en.hp / en.maxHp) * 100))}%` }}
-                      />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.2 }}>
+                      <span>生命</span>
+                      <strong style={{ fontFamily: 'var(--font-mono)' }}>{vm.hp} / {vm.maxHp}</strong>
                     </div>
-                  </div>
-
-                  <div className="status-wrap">
-                    {en.statuses.map((s) => (
-                      <span
-                        key={s.id}
-                        className={`status-pill ${s.isDebuff ? 'debuff' : ''}`}
-                        title={s.description}
-                      >
-                        {s.label} {s.amount}
-                      </span>
-                    ))}
-                    {isTargeted && (
-                      <span style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto', fontWeight: 800 }}>
-                        锁定目标
-                      </span>
-                    )}
                   </div>
                 </div>
-              );
-            })}
+                <div className="hp-bar-track">
+                  <div
+                    className="hp-bar-fill player"
+                    style={{ width: `${Math.max(0, Math.min(100, (vm.hp / vm.maxHp) * 100))}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="status-wrap">
+                {c.playerStatuses.length === 0 ? (
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>无附加状态</span>
+                ) : (
+                  c.playerStatuses.map((s) => (
+                    <span
+                      key={s.id}
+                      className={`status-pill ${s.isDebuff ? 'debuff' : ''}`}
+                      title={s.description}
+                    >
+                      {s.label} {s.amount}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Enemy Units with Custom SVG Creature Portraits + Semantic Intent Breakdown */}
+            <div className="enemies-grid">
+              {c.enemies.map((en) => {
+                const isTargeted = en.uid === selectedEnemyUid || c.enemies.length === 1;
+                const isAsleep = en.statuses.some((s) => s.id === 'asleep');
+                return (
+                  <div
+                    key={en.uid}
+                    className={`enemy-unit ${isTargeted ? 'targeted' : ''}`}
+                    onClick={() => setSelectedEnemyUid(en.uid)}
+                  >
+                    <div>
+                      <div className="intent-box">
+                        <div className="intent-top-row">
+                          <div className="intent-title-group">
+                            <span className={`intent-cat-pill ${intentCategoryClass(en.intent)}`}>
+                              {en.intentBadge}
+                            </span>
+                            <span className="intent-move-name">{en.moveName}</span>
+                          </div>
+                          <div className="intent-right-group">
+                            {en.intentDamagePerHit !== null && (
+                              <span className="intent-dmg-number">
+                                {en.intentDamagePerHit}
+                                {en.intentHits > 1 ? `×${en.intentHits}` : ''}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="intent-inspect-btn"
+                              aria-label={`查看 ${en.name} 意图与完整招式详情`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectedEnemyUid(en.uid);
+                              }}
+                            >
+                              ⓘ 招式
+                            </button>
+                          </div>
+                        </div>
+                        <div className="intent-summary-line">
+                          {en.intentSummary}
+                        </div>
+                      </div>
+
+                      <div className="enemy-body-row">
+                        <EnemyIllustration
+                          defId={en.defId}
+                          tier={en.tier}
+                          isAsleep={isAsleep}
+                          size={en.tier === 'boss' ? 74 : 64}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 14.5, marginBottom: 4 }}>
+                            {en.name}
+                          </div>
+                          <div style={{ fontSize: 12.5, fontFamily: 'var(--font-mono)', fontWeight: 700, color: en.block > 0 ? 'var(--skl)' : 'var(--text-muted)', marginBottom: 6 }}>
+                            {en.block > 0 ? `🛡${en.block} · ` : ''}❤ {en.hp}/{en.maxHp}
+                          </div>
+                          <div className="hp-bar-track">
+                            <div
+                              className="hp-bar-fill"
+                              style={{ width: `${Math.max(0, Math.min(100, (en.hp / en.maxHp) * 100))}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="status-wrap">
+                      {en.statuses.map((s) => (
+                        <span
+                          key={s.id}
+                          className={`status-pill ${s.isDebuff ? 'debuff' : ''}`}
+                          title={s.description}
+                        >
+                          {s.label} {s.amount}
+                        </span>
+                      ))}
+                      {isTargeted && (
+                        <span style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 'auto', fontWeight: 800 }}>
+                          锁定目标
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -803,15 +854,18 @@ export function App(): React.ReactElement {
                   <button
                     key={dc.uid}
                     type="button"
-                    className={`card-tile type-${dc.type} playable ${chosen ? 'selected-choice' : ''}`}
-                    style={{ minHeight: 145 }}
+                    className={`card-tile illustrated type-${dc.type} playable ${chosen ? 'selected-choice' : ''}`}
+                    style={{ minHeight: 195 }}
                     onClick={() => toggleChoiceUid(dc.uid)}
                   >
-                    <div className="card-top">
-                      <span className={`card-name ${dc.upgraded ? 'upgraded' : ''}`}>{dc.name}</span>
-                      {dc.cost >= 0 && <span className="card-cost">{dc.cost}</span>}
+                    <div>
+                      <div className="card-top">
+                        <span className={`card-name ${dc.upgraded ? 'upgraded' : ''}`}>{dc.name}</span>
+                        {dc.cost >= 0 && <span className="card-cost">{dc.cost}</span>}
+                      </div>
+                      {renderCardArtWindow(dc.defId, dc.type, dc.name)}
+                      <div className="card-desc">{dc.description}</div>
                     </div>
-                    <div className="card-desc">{dc.description}</div>
                   </button>
                 );
               })}
@@ -843,7 +897,7 @@ export function App(): React.ReactElement {
           </button>
         </div>
 
-        {/* Hand Row */}
+        {/* Collectible Illustrated Hand Row */}
         <div className="hand-row">
           {c.hand.map((card) => {
             const isHandChoice = Boolean(
@@ -861,7 +915,7 @@ export function App(): React.ReactElement {
                 key={card.uid}
                 type="button"
                 title={card.preview.unplayableReason ?? ''}
-                className={`card-tile type-${card.type} ${canClick ? 'playable' : 'unplayable'} ${isChosen ? 'selected-choice' : ''}`}
+                className={`card-tile illustrated type-${card.type} ${canClick ? 'playable' : 'unplayable'} ${isChosen ? 'selected-choice' : ''}`}
                 onClick={() => {
                   if (isReplaying) {
                     notify('当前处于回放模式，点击顶部「从此帧接管试玩」即可立刻出牌！');
@@ -882,31 +936,38 @@ export function App(): React.ReactElement {
                   });
                 }}
               >
-                <div className="card-top">
-                  <span className={`card-name ${card.upgraded ? 'upgraded' : ''}`}>{card.name}</span>
-                  {card.preview.effectiveCost >= 0 && (
-                    <span className={`card-cost ${shortEnergy ? 'short-energy' : ''}`}>
-                      {card.preview.effectiveCost}
-                    </span>
-                  )}
-                </div>
+                <div>
+                  <div className="card-top">
+                    <span className={`card-name ${card.upgraded ? 'upgraded' : ''}`}>{card.name}</span>
+                    {card.preview.effectiveCost >= 0 && (
+                      <span className={`card-cost ${shortEnergy ? 'short-energy' : ''}`}>
+                        {card.preview.effectiveCost}
+                      </span>
+                    )}
+                  </div>
 
-                <div className="card-desc">
-                  {card.preview.renderedDescription}
-                  {card.preview.damageModified !== 'none' && (
-                    <div className={card.preview.damageModified === 'up' ? 'mod-up' : 'mod-down'} style={{ fontSize: 11.5, marginTop: 4 }}>
-                      {card.preview.damageModified === 'up' ? '▲ 伤害已受增益加成' : '▼ 伤害已受减益削弱'}
-                    </div>
-                  )}
-                  {card.preview.blockModified !== 'none' && (
-                    <div className={card.preview.blockModified === 'up' ? 'mod-up' : 'mod-down'} style={{ fontSize: 11.5, marginTop: 4 }}>
-                      {card.preview.blockModified === 'up' ? '▲ 格挡已受敏捷加成' : '▼ 格挡已受脆弱削弱'}
-                    </div>
-                  )}
+                  {renderCardArtWindow(card.defId, card.type, card.name)}
+
+                  <div className="card-desc">
+                    {card.preview.renderedDescription}
+                    {card.preview.damageModified !== 'none' && (
+                      <div className={card.preview.damageModified === 'up' ? 'mod-up' : 'mod-down'} style={{ fontSize: 11.5, marginTop: 4 }}>
+                        {card.preview.damageModified === 'up' ? '▲ 伤害已受增益加成' : '▼ 伤害已受减益削弱'}
+                      </div>
+                    )}
+                    {card.preview.blockModified !== 'none' && (
+                      <div className={card.preview.blockModified === 'up' ? 'mod-up' : 'mod-down'} style={{ fontSize: 11.5, marginTop: 4 }}>
+                        {card.preview.blockModified === 'up' ? '▲ 格挡已受敏捷加成' : '▼ 格挡已受脆弱削弱'}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="card-foot">
-                  <span>{TYPE_LABEL[card.type]}</span>
+                  <span>
+                    <span className={`card-rarity-dot ${card.rarity}`} />
+                    {TYPE_LABEL[card.type]}
+                  </span>
                   {card.preview.wouldKillTarget ? (
                     <span className="lethal-badge">💀 可斩杀</span>
                   ) : !card.preview.playable && card.preview.unplayableReason ? (
@@ -926,25 +987,39 @@ export function App(): React.ReactElement {
   const renderMainStage = () => {
     if (vm.phase === 'neow') {
       return (
-        <div style={{ maxWidth: 700, margin: '12px auto' }}>
-          <div style={{ marginBottom: 18 }}>
-            <div className="strip-label">选择攀塔职业 · 进阶难度 (A0–A20) · 叙事主题包</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 10, marginBottom: 12 }}>
+        <div style={{ maxWidth: 740, margin: '6px auto' }}>
+          {renderSceneBanner(
+            ARTWORK.scene_neow,
+            `${THEME_PACKS[skinId].blessingNpcName}的复苏圣殿 · ${vm.characterName}${vm.ascension > 0 ? `（进阶 A${vm.ascension}）` : ''}`,
+            '集齐【红宝石（营火回忆）· 绿宝石（烈焰精英）· 蓝宝石（宝箱舍弃遗物）】三把圣钥即可开启第 4 幕终焉核心（49F 真结局）'
+          )}
+
+          <div style={{ marginBottom: 16 }}>
+            <div className="strip-label">选择攀塔英雄 · 进阶难度 (A0–A20) · 叙事世界观</div>
+            <div className="hero-select-grid">
               {vm.availableCharacters.map((ch) => {
                 const active = ch.id === vm.characterId;
                 return (
                   <button
                     key={ch.id}
                     type="button"
-                    className={`btn ${active ? 'btn-primary' : ''}`}
-                    style={{ textAlign: 'left', padding: 12 }}
+                    className={`btn hero-select-card ${active ? 'btn-primary' : ''}`}
                     onClick={() => startNewSeedRun(seedInput, ch.id, ascensionInput)}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <strong>{ch.name}</strong>
-                      <span style={{ fontSize: 11.5, opacity: 0.9 }}>{ch.maxHp} HP</span>
+                    <img
+                      src={getHeroPortrait(ch.id)}
+                      alt={ch.name}
+                      className="hero-select-portrait"
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <strong style={{ fontSize: 14 }}>{ch.name}</strong>
+                        <span style={{ fontSize: 11.5, fontFamily: 'var(--font-mono)', opacity: 0.92 }}>
+                          ❤ {ch.maxHp}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11.5, opacity: 0.94, lineHeight: 1.4 }}>{ch.summary}</div>
                     </div>
-                    <div style={{ fontSize: 11.5, opacity: 0.92, lineHeight: 1.4 }}>{ch.summary}</div>
                   </button>
                 );
               })}
@@ -977,13 +1052,7 @@ export function App(): React.ReactElement {
             </div>
           </div>
 
-          <h2 style={{ marginTop: 0, fontSize: 20 }}>
-            🐋 {THEME_PACKS[skinId].blessingNpcName}的复苏赐福 · {vm.characterName}
-            {vm.ascension > 0 ? `（进阶 A${vm.ascension}）` : ''}
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 16 }}>
-            挑选一份开局赐福踏上征途。集齐【红宝石（营火回忆）· 绿宝石（烈焰精英）· 蓝宝石（宝箱舍弃遗物）】三把钥匙击败第 3 幕首领即可解锁第 4 幕终焉核心（49F 真结局）：
-          </p>
+          <div className="strip-label">挑选一份开局赐福踏入尖塔</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {vm.neowOptions.map((opt) => (
               <button
@@ -993,7 +1062,7 @@ export function App(): React.ReactElement {
                 style={{ textAlign: 'left', padding: '13px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
                 onClick={() => runCommand({ type: 'CHOOSE_NEOW', optionId: opt.id })}
               >
-                <strong>{opt.label}</strong>
+                <strong>✦ {opt.label}</strong>
                 <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>{opt.description}</span>
               </button>
             ))}
@@ -1004,24 +1073,28 @@ export function App(): React.ReactElement {
 
     if (vm.phase === 'boss_relic') {
       return (
-        <div style={{ maxWidth: 680, margin: '18px auto' }}>
-          <h2 style={{ marginTop: 0, fontSize: 21 }}>👑 首领圣物祭坛（迈向第 {vm.act + 1} 幕）</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 18 }}>
-            你击败了第 {vm.act} 幕守关首领并恢复了大部分伤势！挑选 1 件强大的首领遗物进入下一幕：
-          </p>
+        <div style={{ maxWidth: 700, margin: '10px auto' }}>
+          {renderSceneBanner(
+            ARTWORK.scene_altar,
+            `首领圣物祭坛 · 迈向第 ${vm.act + 1} 幕`,
+            `你击败了第 ${vm.act} 幕守关首领并恢复了大部分伤势！挑选 1 件首领圣物继续向上攀登`
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginBottom: 14 }}>
             {vm.bossRelicChoices.map((rel) => (
               <button
                 key={rel.id}
                 type="button"
                 className="btn"
-                style={{ textAlign: 'left', padding: '14px 16px' }}
+                style={{ textAlign: 'left', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}
                 onClick={() => runCommand({ type: 'CHOOSE_BOSS_RELIC', relicId: rel.id })}
               >
-                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--gold)', marginBottom: 4 }}>
-                  ✦ {rel.name}
+                <RelicMedallionSvg highlight />
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--gold)', marginBottom: 4 }}>
+                    {rel.name}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--card-text)' }}>{rel.description}</div>
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--card-text)' }}>{rel.description}</div>
               </button>
             ))}
           </div>
@@ -1052,9 +1125,13 @@ export function App(): React.ReactElement {
 
     if (vm.phase === 'reward') {
       return (
-        <div style={{ maxWidth: 680, margin: '12px auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ margin: 0, fontSize: 20 }}>🏆 战利品结算</h2>
+        <div style={{ maxWidth: 720, margin: '10px auto' }}>
+          {renderSceneBanner(
+            ARTWORK.scene_altar,
+            `战利品圣坛 · 第 ${vm.floor} 层捷报`,
+            '搜刮金币、炼金药水、圣物与高协同新卡牌，精炼你的爬塔牌组'
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
             <button
               type="button"
               className="btn btn-primary"
@@ -1081,7 +1158,7 @@ export function App(): React.ReactElement {
                 );
               }
               return (
-                <div key={rw.id} style={{ paddingTop: 8 }}>
+                <div key={rw.id} style={{ paddingTop: 6 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 10 }}>{rw.label}</div>
                   {renderDeckGrid(rw.cards ?? [], (picked) =>
                     runCommand({ type: 'CLAIM_REWARD', rewardId: rw.id, chosenCardId: picked.defId })
@@ -1097,8 +1174,12 @@ export function App(): React.ReactElement {
     if (vm.phase === 'rest') {
       const upgradeable = vm.masterDeck.filter((c) => c.canUpgrade);
       return (
-        <div style={{ maxWidth: 700, margin: '14px auto' }}>
-          <h2 style={{ marginTop: 0, fontSize: 20 }}>🔥 营火休整处（第 {vm.floor} 层）</h2>
+        <div style={{ maxWidth: 720, margin: '10px auto' }}>
+          {renderSceneBanner(
+            ARTWORK.scene_campfire,
+            `营火与铁砧圣所 · 第 ${vm.floor} 层`,
+            '在温暖篝火旁休整伤势、在古老铁砧上永久锻造卡牌，或凝聚开启第 4 幕的红宝石圣钥'
+          )}
           {!vm.restPendingUpgrade ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))', gap: 14 }}>
               <button
@@ -1158,34 +1239,33 @@ export function App(): React.ReactElement {
       const s = vm.shop;
       return (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 20 }}>💰 神秘商人地摊</h2>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>当前持有 {vm.gold} 金币</div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn"
-                disabled={!s.canPurge}
-                onClick={() =>
-                  runCommand({ type: s.pendingPurge ? 'SHOP_CANCEL_PURGE' : 'SHOP_OPEN_PURGE' })
-                }
-              >
-                {s.purgeUsed
-                  ? '删牌服务已用完'
-                  : s.pendingPurge
-                    ? '取消删牌'
-                    : `🔥 移除 1 张牌 (${s.purgePrice}G)`}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => runCommand({ type: 'LEAVE_ROOM' })}
-              >
-                离开商店 →
-              </button>
-            </div>
+          {renderSceneBanner(
+            ARTWORK.scene_shop,
+            `神秘面具商人地摊 · 持有 ${vm.gold} 金币`,
+            '选购精选卡牌、稀有遗物、炼金药水，或花费金币永久销毁冗余牌与诅咒'
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!s.canPurge}
+              onClick={() =>
+                runCommand({ type: s.pendingPurge ? 'SHOP_CANCEL_PURGE' : 'SHOP_OPEN_PURGE' })
+              }
+            >
+              {s.purgeUsed
+                ? '删牌服务已用完'
+                : s.pendingPurge
+                  ? '取消删牌'
+                  : `🔥 移除 1 张牌 (${s.purgePrice}G)`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => runCommand({ type: 'LEAVE_ROOM' })}
+            >
+              离开商店 →
+            </button>
           </div>
 
           {s.pendingPurge ? (
@@ -1210,15 +1290,18 @@ export function App(): React.ReactElement {
                       key={item.offerId}
                       type="button"
                       disabled={item.sold || !item.affordable}
-                      className={`card-tile type-${item.card.type} ${!item.sold && item.affordable ? 'playable' : 'unplayable'}`}
-                      style={{ minHeight: 162 }}
+                      className={`card-tile illustrated type-${item.card.type} ${!item.sold && item.affordable ? 'playable' : 'unplayable'}`}
+                      style={{ minHeight: 205 }}
                       onClick={() => runCommand({ type: 'SHOP_BUY_CARD', offerId: item.offerId })}
                     >
-                      <div className="card-top">
-                        <span className="card-name">{item.card.name}</span>
-                        <span className="card-cost">{item.card.cost}</span>
+                      <div>
+                        <div className="card-top">
+                          <span className="card-name">{item.card.name}</span>
+                          <span className="card-cost">{item.card.cost}</span>
+                        </div>
+                        {renderCardArtWindow(item.card.defId, item.card.type, item.card.name)}
+                        <div className="card-desc">{item.card.description}</div>
                       </div>
-                      <div className="card-desc">{item.card.description}</div>
                       <div className="card-foot">
                         <span style={{ color: 'var(--gold)', fontWeight: 800 }}>
                           {item.sold ? '已售出' : `${item.price}G ${item.onSale ? '（半价!）' : ''}`}
@@ -1239,14 +1322,17 @@ export function App(): React.ReactElement {
                         type="button"
                         className="btn"
                         disabled={r.sold || !r.affordable}
-                        style={{ textAlign: 'left', padding: 10 }}
+                        style={{ textAlign: 'left', padding: 10, display: 'flex', alignItems: 'center', gap: 10 }}
                         onClick={() => runCommand({ type: 'SHOP_BUY_RELIC', offerId: r.offerId })}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <strong>{r.name}</strong>
-                          <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{r.sold ? '已售' : `${r.price}G`}</span>
+                        <RelicMedallionSvg highlight={!r.sold && r.affordable} />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <strong>{r.name}</strong>
+                            <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{r.sold ? '已售' : `${r.price}G`}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>{r.description}</div>
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>{r.description}</div>
                       </button>
                     ))}
                   </div>
@@ -1261,14 +1347,17 @@ export function App(): React.ReactElement {
                         type="button"
                         className="btn"
                         disabled={p.sold || !p.affordable}
-                        style={{ textAlign: 'left', padding: 10 }}
+                        style={{ textAlign: 'left', padding: 10, display: 'flex', alignItems: 'center', gap: 10 }}
                         onClick={() => runCommand({ type: 'SHOP_BUY_POTION', offerId: p.offerId })}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <strong>{p.name}</strong>
-                          <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{p.sold ? '已售' : `${p.price}G`}</span>
+                        <PotionBottleSvg active={!p.sold} />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <strong>{p.name}</strong>
+                            <span style={{ color: 'var(--gold)', fontWeight: 700 }}>{p.sold ? '已售' : `${p.price}G`}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>{p.description}</div>
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>{p.description}</div>
                       </button>
                     ))}
                   </div>
@@ -1283,8 +1372,12 @@ export function App(): React.ReactElement {
     if (vm.phase === 'event' && vm.event) {
       const ev = vm.event;
       return (
-        <div style={{ maxWidth: 650, margin: '14px auto' }}>
-          <h2 style={{ marginTop: 0, fontSize: 20 }}>❓ {ev.title}</h2>
+        <div style={{ maxWidth: 680, margin: '10px auto' }}>
+          {renderSceneBanner(
+            ARTWORK.scene_altar,
+            `未知奇遇 · ${ev.title}`,
+            `第 ${vm.act} 幕 · 第 ${vm.floor} 层秘境抉择`
+          )}
           <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--card-text)', marginBottom: 18 }}>
             {ev.resolvedText ?? ev.narrative}
           </p>
@@ -1338,35 +1431,41 @@ export function App(): React.ReactElement {
       const won = vm.phase === 'victory';
       const trueEnd = Boolean(vm.stats.trueEndingCleared);
       return (
-        <div style={{ maxWidth: 600, margin: '32px auto', textAlign: 'center', padding: 24, background: 'var(--surface)', borderRadius: 14, border: '1.5px solid var(--border)' }}>
-          <div style={{ fontSize: 42, marginBottom: 8 }}>{won ? (trueEnd ? '💖' : '👑') : '💀'}</div>
-          <h2 style={{ margin: '0 0 8px', fontSize: 23 }}>
-            {won
+        <div style={{ maxWidth: 640, margin: '20px auto' }}>
+          {renderSceneBanner(
+            won ? ARTWORK.scene_altar : ARTWORK.scene_combat,
+            won
               ? trueEnd
                 ? `【${vm.characterName}】终焉核心击破 · 第四幕真结局达成！`
                 : `【${vm.characterName}】三幕高塔征服成功！`
-              : `【${vm.characterName}】高塔攀登终结`}
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 18 }}>
-            种子 <strong style={{ color: 'var(--text)' }}>{vm.seed}</strong>
-            {vm.ascension > 0 ? ` · 进阶 A${vm.ascension}` : ''}
-            {' '}· 第 {vm.act} 幕（第 {vm.floor}/{vm.maxFloorDisplay} 层） · 击杀 {vm.stats.enemiesSlain} 名敌人（精英 {vm.stats.elitesSlain} / 首领 {vm.stats.bossesSlain}） · 累计打出 {vm.stats.cardsPlayed} 张牌
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => startNewSeedRun(vm.seed, vm.characterId, vm.ascension)}
-            >
-              同种子再战一局
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => startNewSeedRun(`STS-${Math.floor(1000 + Math.random() * 9000)}`, chosenClass, ascensionInput)}
-            >
-              随机新种子开局
-            </button>
+              : `【${vm.characterName}】高塔攀登终结`,
+            `种子 ${vm.seed}${vm.ascension > 0 ? ` · 进阶 A${vm.ascension}` : ''} · 第 ${vm.act} 幕（第 ${vm.floor}/${vm.maxFloorDisplay} 层）`
+          )}
+          <div style={{ textAlign: 'center', padding: 20, background: 'var(--surface)', borderRadius: 14, border: '1.5px solid var(--border)' }}>
+            <img
+              src={getHeroPortrait(vm.characterId)}
+              alt={vm.characterName}
+              style={{ width: 84, height: 84, borderRadius: 14, border: '2px solid var(--gold)', marginBottom: 10 }}
+            />
+            <p style={{ color: 'var(--text-muted)', fontSize: 13.5, margin: '4px 0 18px' }}>
+              击杀 {vm.stats.enemiesSlain} 名敌人（精英 {vm.stats.elitesSlain} / 首领 {vm.stats.bossesSlain}） · 累计打出 {vm.stats.cardsPlayed} 张牌 · 造成伤害 {vm.stats.damageDealt}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => startNewSeedRun(vm.seed, vm.characterId, vm.ascension)}
+              >
+                同种子再战一局
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => startNewSeedRun(`STS-${Math.floor(1000 + Math.random() * 9000)}`, chosenClass, ascensionInput)}
+              >
+                随机新种子开局
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -1382,9 +1481,12 @@ export function App(): React.ReactElement {
         <div className="potion-row">
           {vm.potions.map((p) => (
             <div key={p.slotIndex} className="potion-chip">
-              <strong style={{ color: p.id ? 'var(--text)' : 'var(--text-muted)' }}>
-                {p.name ?? '空槽位'}
-              </strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <PotionBottleSvg active={Boolean(p.id)} />
+                <strong style={{ color: p.id ? 'var(--text)' : 'var(--text-muted)' }}>
+                  {p.name ?? '空槽位'}
+                </strong>
+              </div>
               {p.description && (
                 <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{p.description}</span>
               )}
@@ -1425,7 +1527,8 @@ export function App(): React.ReactElement {
         <div className="strip-label">持有遗物 ({vm.relics.length})</div>
         <div className="relic-list">
           {vm.relics.map((r) => (
-            <div key={r.id} className={`relic-row ${r.activeHighlight ? 'highlight' : ''}`}>
+            <div key={r.id} className={`relic-row ${r.activeHighlight ? 'highlight' : ''}`} style={{ alignItems: 'center', justifyContent: 'flex-start', gap: 10 }}>
+              <RelicMedallionSvg highlight={r.activeHighlight} />
               <div>
                 <strong className="relic-name">
                   {r.name}
@@ -2015,7 +2118,11 @@ export function App(): React.ReactElement {
       <header className="hud-bar">
         <div className="hud-left">
           <div className="brand-title">
-            <span className="brand-dot" />
+            <img
+              src={getHeroPortrait(vm.characterId)}
+              alt={vm.characterName}
+              className="hud-hero-avatar"
+            />
             <span>SlayTheWeb · {vm.characterName}</span>
           </div>
           <div className="hud-vitals">
@@ -2251,16 +2358,24 @@ export function App(): React.ReactElement {
             style={{ background: 'var(--stage-bg)', border: '1.5px solid var(--border)', borderRadius: 12, maxWidth: 560, width: '100%', maxHeight: '84vh', overflowY: 'auto', padding: 18 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <strong style={{ fontSize: 17 }}>{inspectedEnemy.name}</strong>
-                  <span style={{ fontSize: 11.5, padding: '2px 8px', borderRadius: 999, background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--gold)', fontWeight: 700 }}>
-                    {TIER_LABEL[inspectedEnemy.tier]}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3, fontFamily: 'var(--font-mono)' }}>
-                  生命 {inspectedEnemy.hp}/{inspectedEnemy.maxHp} · 当前格挡 {inspectedEnemy.block}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <EnemyIllustration
+                  defId={inspectedEnemy.defId}
+                  tier={inspectedEnemy.tier}
+                  isAsleep={inspectedEnemy.statuses.some((s) => s.id === 'asleep')}
+                  size={74}
+                />
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 17 }}>{inspectedEnemy.name}</strong>
+                    <span style={{ fontSize: 11.5, padding: '2px 8px', borderRadius: 999, background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--gold)', fontWeight: 700 }}>
+                      {TIER_LABEL[inspectedEnemy.tier]}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3, fontFamily: 'var(--font-mono)' }}>
+                    生命 {inspectedEnemy.hp}/{inspectedEnemy.maxHp} · 当前格挡 {inspectedEnemy.block}
+                  </div>
                 </div>
               </div>
               <button type="button" className="btn" onClick={() => setInspectedEnemyUid(null)}>
