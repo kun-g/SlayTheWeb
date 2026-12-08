@@ -1,5 +1,7 @@
 # SlayTheWeb v1.0.1 · 尖塔战术牌桌 & Agent Lab 研究演练场 (M1–M12 + MCP/MCTS SDK & CI)
 
+> **在线游玩（GitHub Pages）**：https://kun-g.github.io/SlayTheWeb/
+
 参考 [`Difio3333/slaythetext`](https://github.com/Difio3333/slaythetext) 白盒回合机制时序，采用与 `KuBiTionAdvanture` 一致的 **TypeScript Clean Architecture Monorepo** 净室重构而成的网页版卡牌构筑肉鸽与 Agent 评测演练场。
 
 ## 架构包拓扑与稳定依赖梯度（`npm run dep-check` 实测）
